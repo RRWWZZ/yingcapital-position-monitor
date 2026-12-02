@@ -61,9 +61,15 @@ class TraderConfigurationTests(unittest.TestCase):
             )
 
             # 恢复继续使用同一个项目 ID 状态文件。
-            save_config([alpha, beta])
+            save_config([alpha, {**beta, "notify_after": "2026-11-16T09:16:54-05:00"}])
             resumed = load()[1]
             self.assertEqual(resumed.state_path, beta_state_path)
+            self.assertEqual(resumed.notify_after_ms, 1794838614000)
+            self.assertIsNone(load()[0].notify_after_ms)
+
+            save_config([alpha, {**beta, "notify_after": "2026-11-16T09:16:54"}])
+            with self.assertRaisesRegex(ValueError, "notify_after.*时区"):
+                load()
 
             # 修改显示昵称不改变项目 ID 或去重状态路径。
             save_config([alpha, {**beta, "nickname": "Beta 新昵称"}])
@@ -144,16 +150,14 @@ class TraderConfigurationTests(unittest.TestCase):
     def test_repository_config_has_only_public_fields(self) -> None:
         root = Path(__file__).resolve().parents[1]
         traders = json.loads((root / "traders.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(traders), 8)
         self.assertEqual(
             len({item["portfolio_id"] for item in traders}),
             len(traders),
         )
         for item in traders:
-            self.assertEqual(
-                set(item), {"nickname", "portfolio_id", "enabled"}
-            )
-            self.assertTrue(item["enabled"])
+            required = {"nickname", "portfolio_id", "enabled"}
+            self.assertTrue(required <= set(item) <= required | {"notify_after"})
+            self.assertIsInstance(item["enabled"], bool)
 
     def test_workflow_restores_all_state_files_without_hardcoded_traders(self) -> None:
         root = Path(__file__).resolve().parents[1]

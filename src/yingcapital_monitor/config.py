@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 
@@ -17,6 +18,7 @@ class Settings:
     state_path: Path
     telegram_bot_token: str
     telegram_chat_id: str
+    notify_after_ms: int | None = None
 
     @classmethod
     def all_from_env(
@@ -50,7 +52,9 @@ class Settings:
         for index, trader in enumerate(traders, start=1):
             if not isinstance(trader, dict):
                 raise ValueError(f"第 {index} 个交易员必须是 JSON 对象")
-            extra_fields = set(trader) - {"nickname", "portfolio_id", "enabled"}
+            extra_fields = set(trader) - {
+                "nickname", "portfolio_id", "enabled", "notify_after"
+            }
             if extra_fields:
                 raise ValueError(
                     f"第 {index} 个交易员包含不允许的字段："
@@ -71,6 +75,22 @@ class Settings:
                     f"第 {index} 个交易员的 enabled 必须是 true 或 false"
                 )
 
+            notify_after_ms = None
+            if "notify_after" in trader:
+                value = trader["notify_after"]
+                message = (
+                    f"第 {index} 个交易员的 notify_after 必须是带时区的 ISO 8601 时间"
+                )
+                if not isinstance(value, str):
+                    raise ValueError(message)
+                try:
+                    cutoff = datetime.fromisoformat(value)
+                except ValueError as error:
+                    raise ValueError(message) from error
+                if cutoff.utcoffset() is None:
+                    raise ValueError(message)
+                notify_after_ms = int(cutoff.timestamp() * 1000)
+
             portfolio_id = portfolio_id.strip()
             trader_name = trader_name.strip()
             item = cls(
@@ -80,6 +100,7 @@ class Settings:
                 state_path=state_dir / f"{portfolio_id}.json",
                 telegram_bot_token=telegram_bot_token,
                 telegram_chat_id=telegram_chat_id,
+                notify_after_ms=notify_after_ms,
             )
             item.validate(
                 require_notifications=require_notifications and enabled

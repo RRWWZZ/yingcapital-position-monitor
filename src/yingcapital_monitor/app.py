@@ -76,6 +76,11 @@ def _merge_seen(old: list[str], current: list[str]) -> list[str]:
 def run_monitor(settings: Settings) -> int:
     state = load_state(settings.state_path, settings.portfolio_id)
     notifier = TelegramNotifier(settings)
+    cutoff = settings.notify_after_ms
+    if cutoff is not None:
+        state.pending = [
+            item for item in state.pending if item.event.operation_time > cutoff
+        ]
     delivery_errors = _deliver_pending(state, settings, notifier)
 
     try:
@@ -134,7 +139,17 @@ def run_monitor(settings: Settings) -> int:
         return 1 if delivery_errors else 0
 
     seen = set(state.seen_order_fingerprints)
-    new_orders = [order for order in orders if order.fingerprint not in seen]
+    unseen_orders = [order for order in orders if order.fingerprint not in seen]
+    new_orders = unseen_orders
+    if cutoff is not None:
+        new_orders = [order for order in unseen_orders if order.operation_time > cutoff]
+        skipped = len(unseen_orders) - len(new_orders)
+        if skipped:
+            LOGGER.info(
+                "[%s] 跳过恢复前的 %d 条成交，不发送提醒",
+                settings.trader_name,
+                skipped,
+            )
     new_orders.sort(key=lambda order: (order.operation_time, order.order_time))
 
     if (

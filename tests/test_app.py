@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,13 @@ from yingcapital_monitor.binance import (
     OperationDataUnavailable,
 )
 from yingcapital_monitor.config import Settings
-from yingcapital_monitor.state import MonitorState, load_state, save_state
+from yingcapital_monitor.models import parse_orders
+from yingcapital_monitor.state import (
+    MonitorState,
+    PendingNotification,
+    load_state,
+    save_state,
+)
 
 
 TRADERS = (
@@ -283,6 +290,54 @@ class MonitorTests(unittest.TestCase):
                 self.assertIsNotNone(state.latest_order_fingerprint)
                 self.assertIsNotNone(state.api_index_value)
                 self.assertEqual(state.pending, [])
+
+    def test_resume_skips_old_and_late_records_but_keeps_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as directory_name:
+            original = make_settings(Path(directory_name))[0]
+            row = ROWS[original.portfolio_id]
+            cutoff = row["orderUpdateTime"] + 10_000
+            settings = replace(original, notify_after_ms=cutoff)
+            paused = {**row, "orderUpdateTime": cutoff - 1}
+            delayed = {**row, "orderUpdateTime": cutoff}
+            fresh = {**row, "orderUpdateTime": cutoff + 1}
+
+            def response(rows: list[dict]) -> BinanceOperationsSnapshot:
+                return snapshot(settings.portfolio_id, settings.trader_name, rows)
+
+            with (
+                patch(
+                    "yingcapital_monitor.app.BinanceClient.fetch_operations",
+                    side_effect=[
+                        response([row]),
+                        response([paused, row]),
+                        response([fresh, delayed, paused, row]),
+                        response([fresh, delayed, paused, row]),
+                    ],
+                ),
+                patch(
+                    "yingcapital_monitor.app.TelegramNotifier.send_telegram"
+                ) as send,
+            ):
+                self.assertEqual(run_monitor(original), 0)
+                baseline = load_state(original.state_path, original.portfolio_id)
+                baseline.pending.append(
+                    PendingNotification(event=parse_orders([paused])[0].to_event())
+                )
+                save_state(original.state_path, baseline)
+                self.assertEqual(run_monitor(settings), 0)
+                send.assert_not_called()
+                self.assertEqual(run_monitor(settings), 0)
+                self.assertEqual(run_monitor(settings), 0)
+                send.assert_called_once()
+                self.assertEqual(send.call_args.args[0].operation_time, cutoff + 1)
+
+            state = load_state(settings.state_path, settings.portfolio_id)
+            self.assertEqual(state.initialized_at, baseline.initialized_at)
+            self.assertTrue(
+                set(baseline.seen_order_fingerprints) <= set(state.seen_order_fingerprints)
+            )
+            self.assertEqual(len(state.seen_order_fingerprints), 4)
+            self.assertEqual(state.pending, [])
 
     def test_changing_display_nickname_keeps_existing_dedup_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory_name:

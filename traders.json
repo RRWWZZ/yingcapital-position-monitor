@@ -33,5 +33,23 @@
     "nickname": "赏你一个甜蜜蜜",
     "portfolio_id": "5141621486582775041",
     "enabled": true
+  },
+  {
+    "nickname": "Sky株式会社",
+    "portfolio_id": "4532994172262753536",
+    "enabled": true,
+    "notify_after": "2026-12-02T01:04:47Z"
+  },
+  {
+    "nickname": "先及格",
+    "portfolio_id": "5279472349303626752",
+    "enabled": true,
+    "notify_after": "2026-12-02T01:04:47Z"
+  },
+  {
+    "nickname": "爽翻天",
+    "portfolio_id": "5170016259600335617",
+    "enabled": true,
+    "notify_after": "2026-12-02T01:04:47Z"
   }
 ]
