@@ -66,5 +66,11 @@
     "nickname": "还可以这样",
     "portfolio_id": "5300322532383757057",
     "enabled": true
+  },
+  {
+    "nickname": "万箭穿心BTC",
+    "portfolio_id": "5247756265911980544",
+    "enabled": true,
+    "notify_after": "2026-12-02T02:11:08Z"
   }
 ]
