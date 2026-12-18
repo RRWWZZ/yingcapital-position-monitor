@@ -73,5 +73,10 @@
     "nickname": "Nomal_Trader",
     "portfolio_id": "5335182010065727745",
     "enabled": false
+  },
+  {
+    "nickname": "Kelly II",
+    "portfolio_id": "5360581963722627073",
+    "enabled": true
   }
 ]
